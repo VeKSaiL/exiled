@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EXILED — Browser Edition</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101511;color:#e8e5d8;font:14px system-ui,Segoe UI,sans-serif}
+canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 4px #000}
+.panel{background:rgba(10,15,12,.72);border:1px solid rgba(210,210,185,.22);padding:10px 13px;border-radius:5px;backdrop-filter:blur(4px)}
+#top{position:absolute;top:14px;left:14px;display:flex;gap:8px;align-items:flex-start}
+#stats{min-width:190px}#healthbar{height:7px;background:#3a2925;margin-top:5px;border-radius:5px;overflow:hidden}#healthfill{height:100%;width:100%;background:#a84b3e}
+#inventory{position:absolute;top:14px;right:14px;min-width:180px;text-align:right}
+#hint{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);font-size:15px;background:rgba(0,0,0,.65);padding:9px 15px;border-radius:4px}
+#crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:20px;color:#ddd}
+#message{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-size:18px;font-weight:600}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(120deg,rgba(5,9,7,.96),rgba(17,26,19,.9));z-index:5}
+#card{width:min(560px,92vw);padding:28px;background:#151d18;border:1px solid #53604e;border-radius:8px;box-shadow:0 20px 80px #000}
+h1{letter-spacing:5px;margin:0 0 6px;font-size:34px}#sub{color:#a7b09c;margin-bottom:20px}
+button{background:#a5a17b;color:#11180f;border:0;padding:12px 20px;font-weight:700;letter-spacing:1px;border-radius:3px;cursor:pointer}
+.small{font-size:12px;color:#aab1a3;line-height:1.6;margin-top:15px}
+#toast{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);color:#e8d9a8}
+
+@media (max-width: 800px), (pointer: coarse){
+ #top{top:8px;left:8px} #stats{min-width:145px;padding:7px 9px;font-size:12px}
+ #inventory{top:8px;right:8px;min-width:130px;padding:7px 9px;font-size:12px}
+ #hint{bottom:22%;font-size:12px;max-width:85vw;text-align:center}
+ #card{padding:20px} h1{font-size:29px}
+ #touch-ui{display:block!important}
+}
+#touch-ui{display:none;position:fixed;inset:0;pointer-events:none;z-index:3}
+#stick-base{position:absolute;left:22px;bottom:25px;width:132px;height:132px;border-radius:50%;background:rgba(220,225,210,.13);border:1px solid rgba(255,255,255,.3);pointer-events:auto;touch-action:none}
+#stick-knob{position:absolute;left:39px;top:39px;width:54px;height:54px;border-radius:50%;background:rgba(220,225,210,.35);border:1px solid rgba(255,255,255,.55)}
+.touch-btn{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;background:rgba(25,34,27,.72);border:1px solid rgba(230,230,210,.65);color:#fff;font-weight:700;display:grid;place-items:center;user-select:none;-webkit-user-select:none}
+#fire-btn{right:22px;bottom:42px;width:82px;height:82px;background:rgba(126,48,38,.78)}
+#use-btn{right:112px;bottom:105px;width:60px;height:60px;font-size:11px}
+#med-btn{right:115px;bottom:34px;width:58px;height:58px;font-size:11px}
+#reload-btn{right:24px;bottom:137px;width:52px;height:52px;font-size:11px}
+
+</style>
+</head>
+<body>
+<div id="start"><div id="card">
+<h1>EXILED</h1><div id="sub">BROWSER EDITION · SURVIVAL PROTOTYPE</div>
+<p>Ты оказался в заброшенной долине. Найди припасы, избегай заражённых и доберись до старой радиовышки.</p>
+<button id="play">НАЧАТЬ ИГРУ</button>
+<div class="small">WASD / левый джойстик — движение · мышь / свайп справа — обзор · огонь — выстрел · Взять — предмет · Esc — курсор<br>Прототип: процедурная 3D-сцена, сбор ресурсов, противники и базовая стрельба. Поддерживаются сенсорные экраны и компьютеры.</div>
+</div></div>
+
+<div id="touch-ui">
+ <div id="stick-base"><div id="stick-knob"></div></div>
+ <div class="touch-btn" id="fire-btn">ОГОНЬ</div>
+ <div class="touch-btn" id="use-btn">ВЗЯТЬ</div>
+ <div class="touch-btn" id="med-btn">АПТЕЧКА</div>
+ <div class="touch-btn" id="reload-btn">R</div>
+</div>
+
+<div id="hud">
+ <div id="top"><div class="panel" id="stats"><b>СОСТОЯНИЕ</b><div>Здоровье: <span id="hp">100</span></div><div id="healthbar"><div id="healthfill"></div></div><div style="margin-top:7px">Патроны: <span id="ammo">12</span> / ∞</div></div></div>
+ <div id="inventory" class="panel"><b>СНАРЯЖЕНИЕ</b><div>Мед kits: <span id="med">0</span></div><div>Боеприпасы: <span id="lootammo">0</span></div><div>Материалы: <span id="parts">0</span></div></div>
+ <div id="crosshair">+</div><div id="hint">WASD — движение</div><div id="message"></div><div id="toast"></div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ba99a);
+scene.fog = new THREE.FogExp2(0x9ba99a, 0.012);
+const camera = new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.1,500);
+camera.position.set(0,1.7,7);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xc9d8d0,0x3c4534,1.55));
+const sun=new THREE.DirectionalLight(0xffe6c1,2.1);sun.position.set(-35,55,25);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const groundMat=mat(0x4c5940), trunkMat=mat(0x46382b), leafMat=mat(0x263e2b), leaf2=mat(0x40563a), stoneMat=mat(0x77796d), wallMat=mat(0x777365), roofMat=mat(0x393d36);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),groundMat);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+function box(x,y,z,sx,sy,sz,m){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+function tree(x,z,s=1){let t=new THREE.Mesh(new THREE.CylinderGeometry(.18*s,.3*s,3.8*s,7),trunkMat);t.position.set(x,1.9*s,z);t.castShadow=true;scene.add(t);let crown=new THREE.Mesh(new THREE.ConeGeometry(1.45*s,4.8*s,7),Math.random()>.5?leafMat:leaf2);crown.position.set(x,4.3*s,z);crown.castShadow=true;scene.add(crown)}
+// forest perimeter and scattered trees
+for(let i=0;i<190;i++){let a=Math.random()*Math.PI*2,r=14+Math.random()*105,x=Math.cos(a)*r,z=Math.sin(a)*r;if(Math.abs(x)<10&&z<10&&z>-25)continue;tree(x,z,.65+Math.random()*.75)}
+// road
+const road=new THREE.Mesh(new THREE.PlaneGeometry(7,150),mat(0x55574c));road.rotation.x=-Math.PI/2;road.position.set(0,.015,-48);scene.add(road);
+// abandoned village buildings
+function house(x,z,w=7,d=6){
+ box(x,1.7,z,w,3.4,d,wallMat);
+ // roof pitched approximation
+ let roof=box(x,3.75,z,w+1,.35,d+1,roofMat);roof.rotation.z=.08;
+ box(x-w*.22,1.15,z+d/2+.03,.9,2.3,.12,mat(0x292a25));
+ for(let k of [-1,1])box(x+k*w*.28,2,z+d/2+.1,.9,.8,.15,mat(0x303a39));
+}
+house(-14,-29,8,7);house(15,-48,9,8);house(-22,-67,7,6);
+for(let i=0;i<18;i++){let x=(Math.random()-.5)*70,z=-18-Math.random()*75; if(Math.abs(x)<5)continue;let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.4+Math.random()*1.1,0),stoneMat);rock.position.set(x,.35,z);rock.scale.y=.5;rock.castShadow=true;scene.add(rock)}
+// radio tower
+for(let y=0;y<13;y+=1.2){let a=box(31,y+.6,-91,.16,1.25,.16,mat(0x454b47));a.rotation.z=.3;let b=box(31,y+.6,-91,.16,1.25,.16,mat(0x454b47));b.rotation.z=-.3}
+for(let y of [3,7,11])box(31,y,-91,3,.12,.12,mat(0x454b47));
+let beacon=new THREE.PointLight(0xff5d3c,2,18);beacon.position.set(31,13,-91);scene.add(beacon);
+const player={hp:100,ammo:12,med:0,lootammo:0,parts:0,speed:5.2};let yaw=0,pitch=0,locked=false,keys={},lastShot=0;
+const weapon=new THREE.Group();camera.add(weapon);scene.add(camera);
+let gun=box(.34,-.28,-.65,.18,.18,.72,mat(0x252a28));gun.castShadow=false;let barrel=box(.34,-.24,-1.02,.08,.08,.45,mat(0x111513));barrel.castShadow=false;
+const pickups=[];
+function pickup(type,x,y,z){let color=type==='med'?0xb34a40:type==='ammo'?0xc6a34d:0x7d9b8a;let mesh=new THREE.Mesh(new THREE.BoxGeometry(.48,.38,.38),mat(color));mesh.position.set(x,y,z);mesh.castShadow=true;scene.add(mesh);pickups.push({type,mesh})}
+pickup('med',-12,.35,-27);pickup('ammo',-16,.35,-31);pickup('parts',16,.35,-46);pickup('ammo',-23,.35,-65);pickup('med',20,.35,-52);pickup('parts',29,.35,-88);
+const enemies=[];
+function enemy(x,z){let g=new THREE.Group();let body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.85,4,8),mat(0x55594e));body.position.y=1.05;body.castShadow=true;g.add(body);let head=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),mat(0x77796b));head.position.y=1.78;g.add(head);g.position.set(x,0,z);scene.add(g);enemies.push({g,hp:3,attack:0,alive:true})}
+enemy(8,-25);enemy(-8,-43);enemy(21,-62);enemy(-27,-80);
+const ray=new THREE.Raycaster();let toastTimer=0;
+function say(s){document.getElementById('toast').textContent=s;toastTimer=2.2}
+function updateHUD(){for(let [id,v] of [['hp',player.hp],['ammo',player.ammo],['med',player.med],['lootammo',player.lootammo],['parts',player.parts]])document.getElementById(id).textContent=v;document.getElementById('healthfill').style.width=player.hp+'%'}
+function shoot(){if(!locked||performance.now()-lastShot<260)return;lastShot=performance.now();if(player.ammo<=0){say('Пустой магазин');return}player.ammo--;updateHUD();ray.setFromCamera(new THREE.Vector2(0,0),camera);let targets=enemies.filter(e=>e.alive).map(e=>e.g);let hits=ray.intersectObjects(targets,true);if(hits.length&&hits[0].distance<45){let e=enemies.find(e=>e.alive&&e.g===hits[0].object.parent);if(!e)e=enemies.find(e=>e.alive&&e.g.children.includes(hits[0].object));if(e){e.hp--;if(e.hp<=0){e.alive=false;scene.remove(e.g);say('Противник нейтрализован');}}}}
+function interact(){let best=null,dist=2.7;for(let p of pickups){let d=p.mesh.position.distanceTo(camera.position);if(d<dist){best=p;dist=d}}if(best){scene.remove(best.mesh);pickups.splice(pickups.indexOf(best),1);if(best.type==='med')player.med++;if(best.type==='ammo'){player.lootammo+=8;player.ammo+=8}if(best.type==='parts')player.parts++;updateHUD();say('Подобрано: '+(best.type==='med'?'мед kit':best.type==='ammo'?'боеприпасы':'материалы'));return}if(player.med>0&&player.hp<100){player.med--;player.hp=Math.min(100,player.hp+35);updateHUD();say('Использован мед kit')}}
+document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyE')interact();if(e.code==='KeyR'){player.ammo+=player.lootammo;player.lootammo=0;updateHUD();say('Боезапас пополнен')}});document.addEventListener('keyup',e=>keys[e.code]=false);
+
+// Touch controls: virtual joystick + swipe-to-look + action buttons.
+const touchMode = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window);
+const touchUI=document.getElementById('touch-ui');
+if(touchMode) touchUI.style.display='block';
+let joyId=null, joyX=0, joyY=0, lookId=null, lookX=0, lookY=0;
+const stick=document.getElementById('stick-base'), knob=document.getElementById('stick-knob');
+function setJoy(e){
+ const r=stick.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+ let dx=e.clientX-cx,dy=e.clientY-cy, len=Math.hypot(dx,dy), max=43;
+ if(len>max){dx=dx/len*max;dy=dy/len*max}
+ knob.style.transform=`translate(${dx}px,${dy}px)`;
+ joyX=dx/max;joyY=dy/max;
+}
+stick.addEventListener('pointerdown',e=>{e.preventDefault();joyId=e.pointerId;stick.setPointerCapture(joyId);setJoy(e)});
+stick.addEventListener('pointermove',e=>{if(e.pointerId===joyId)setJoy(e)});
+function releaseJoy(e){if(e.pointerId===joyId){joyId=null;joyX=joyY=0;knob.style.transform='translate(0,0)'}}
+stick.addEventListener('pointerup',releaseJoy);stick.addEventListener('pointercancel',releaseJoy);
+renderer.domElement.addEventListener('pointerdown',e=>{
+ if(!touchMode||!locked)return;
+ if(e.pointerType==='touch'&&lookId===null){lookId=e.pointerId;lookX=e.clientX;lookY=e.clientY}
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+ if(touchMode&&locked&&e.pointerType==='touch'&&e.pointerId===lookId){
+   yaw-=(e.clientX-lookX)*.004;pitch-=(e.clientY-lookY)*.004;
+   pitch=Math.max(-1.35,Math.min(1.35,pitch));camera.rotation.set(pitch,yaw,0,'YXZ');
+   lookX=e.clientX;lookY=e.clientY;
+ }
+});
+function endLook(e){if(e.pointerId===lookId)lookId=null}
+renderer.domElement.addEventListener('pointerup',endLook);renderer.domElement.addEventListener('pointercancel',endLook);
+document.getElementById('fire-btn').addEventListener('pointerdown',e=>{e.preventDefault();shoot()});
+document.getElementById('use-btn').addEventListener('pointerdown',e=>{e.preventDefault();interact()});
+document.getElementById('med-btn').addEventListener('pointerdown',e=>{e.preventDefault();if(player.med>0&&player.hp<100){player.med--;player.hp=Math.min(100,player.hp+35);updateHUD();say('Использован мед kit')}});
+document.getElementById('reload-btn').addEventListener('pointerdown',e=>{e.preventDefault();player.ammo+=player.lootammo;player.lootammo=0;updateHUD();say('Боезапас пополнен')});
+
+document.addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0022;pitch-=e.movementY*.0022;pitch=Math.max(-1.35,Math.min(1.35,pitch));camera.rotation.set(pitch,yaw,0,'YXZ')});
+document.addEventListener('mousedown',e=>{if(e.button===0)shoot()});
+const hint=document.getElementById('hint');
+document.getElementById('play').onclick=()=>{renderer.domElement.requestPointerLock();document.getElementById('start').style.display='none'};
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;if(!locked&&document.getElementById('start').style.display==='none'){document.getElementById('start').style.display='grid'}});
+let prev=performance.now();
+function loop(now){requestAnimationFrame(loop);let dt=Math.min((now-prev)/1000,.04);prev=now;
+if(locked){
+ let forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),move=new THREE.Vector3();
+ if(keys.KeyW)move.add(forward);if(keys.KeyS)move.sub(forward);if(keys.KeyD)move.add(right);if(keys.KeyA)move.sub(right);
+ if(touchMode){move.addScaledVector(forward,-joyY);move.addScaledVector(right,joyX);}
+ if(move.lengthSq())move.normalize().multiplyScalar(player.speed*(keys.ShiftLeft?1.65:1)*dt);
+ camera.position.add(move);camera.position.y=1.7;camera.position.x=THREE.MathUtils.clamp(camera.position.x,-115,115);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-125,35);
+ for(let e of enemies){if(!e.alive)continue;let dx=camera.position.x-e.g.position.x,dz=camera.position.z-e.g.position.z,d=Math.hypot(dx,dz);if(d<22&&d>1.3){e.g.position.x+=dx/d*dt*1.35;e.g.position.z+=dz/d*dt*1.35}if(d<1.8&&now-e.attack>1100){e.attack=now;player.hp=Math.max(0,player.hp-7);updateHUD();if(player.hp===0){say('Ты погиб. Нажми Esc и начни заново.');document.exitPointerLock()}}}
+ let nearest=pickups.some(p=>p.mesh.position.distanceTo(camera.position)<2.7);hint.textContent=nearest?'E — подобрать предмет':'WASD — движение · Shift — бег · ЛКМ — огонь · E — взаимодействие';
+}
+if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)document.getElementById('toast').textContent=''}
+document.getElementById('message').textContent=player.hp<=0?'ПОТЕРЯ СИГНАЛА':'';
+renderer.render(scene,camera)}
+requestAnimationFrame(loop);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+updateHUD();
+</script>
+</body></html>
